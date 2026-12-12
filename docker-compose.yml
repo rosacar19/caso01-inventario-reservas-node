@@ -1,0 +1,52 @@
+# Todo corre local:  docker compose up --build
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sir
+      POSTGRES_PASSWORD: sir-local
+      POSTGRES_DB: sir
+    volumes:
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sir -d sir"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "5432:5432"
+
+  servicios:
+    build: .
+    image: sir-node
+    command: ["node", "src/servidor.js"]
+    environment:
+      DATABASE_URL: postgresql://sir:sir-local@db:5432/sir
+      MODO_DEMO: "true"          # habilita /admin/demo (reiniciar datos y adelantar el reloj)
+      SEED_SQL: /app/db/seed.sql
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  gateway:
+    image: sir-node
+    command: ["node", "gateway/servidor.js"]
+    environment:
+      SERVICIOS_URL: http://servicios:8000
+    depends_on:
+      - servicios
+    ports:
+      - "8080:8080"
+
+  demo:
+    profiles: ["demo"]
+    image: sir-node
+    command: ["node", "scripts/demo.js"]
+    environment:
+      GATEWAY_URL: http://gateway:8080
+      SERVICIOS_URL: http://servicios:8000
+    depends_on:
+      - gateway

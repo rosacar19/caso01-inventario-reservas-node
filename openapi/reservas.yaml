@@ -1,0 +1,296 @@
+openapi: 3.1.0
+info:
+  title: Servicio de Reservas
+  description: 'Aparta unidades por 15 minutos. Estados: PENDIENTE → CONFIRMADA |
+    CANCELADA | EXPIRADA. Es el único que escribe lo comprometido.'
+  version: 1.0.0
+paths:
+  /reservas:
+    post:
+      summary: Crear una reserva (aparta unidades por 15 minutos)
+      description: 'Requiere la cabecera `Idempotency-Key`. Repetir la misma petición
+        responde 200 con la misma reserva y la cabecera `Idempotent-Replayed: true`,
+        sin apartar unidades otra vez. Si no hay disponible suficiente responde 409
+        `SIN_DISPONIBILIDAD`. La misma clave con datos distintos responde 422.'
+      operationId: crear_reserva_reservas_post
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 8
+          maxLength: 100
+          title: Idempotency-Key
+      - name: X-Canal
+        in: header
+        required: false
+        schema:
+          type: string
+          default: directo
+          title: X-Canal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservaEntrada'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reserva'
+        '200':
+          description: Repetición idempotente de una reserva ya creada.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+          description: Conflict
+        '422':
+          description: Datos inválidos o conflicto de idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+  /reservas/expirar:
+    post:
+      summary: 'Barrido: expira las reservas vencidas (tarea interna)'
+      description: Lo ejecuta una tarea periódica del propio servicio. No se expone
+        por el API gateway; existe también como endpoint para poder probarlo.
+      operationId: barrer_vencidas_reservas_expirar_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoBarrido'
+  /reservas/{reserva_id}:
+    get:
+      summary: Consultar una reserva
+      operationId: consultar_reserva_reservas__reserva_id__get
+      parameters:
+      - name: reserva_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Reserva Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reserva'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+          description: Not Found
+        '422':
+          description: Datos inválidos o conflicto de idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+  /reservas/{reserva_id}/confirmar:
+    post:
+      summary: Confirmar una reserva (solo si sigue PENDIENTE y no ha vencido)
+      operationId: confirmar_reserva_reservas__reserva_id__confirmar_post
+      parameters:
+      - name: reserva_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Reserva Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reserva'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+          description: Conflict
+        '422':
+          description: Datos inválidos o conflicto de idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+  /reservas/{reserva_id}/cancelar:
+    post:
+      summary: Cancelar una reserva PENDIENTE y liberar las unidades
+      description: 'Cancelar dos veces es seguro: la segunda no libera unidades otra
+        vez.'
+      operationId: cancelar_reserva_reservas__reserva_id__cancelar_post
+      parameters:
+      - name: reserva_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Reserva Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reserva'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+          description: Conflict
+        '422':
+          description: Datos inválidos o conflicto de idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+components:
+  schemas:
+    DetalleError:
+      properties:
+        codigo:
+          type: string
+          title: Codigo
+        mensaje:
+          type: string
+          title: Mensaje
+      type: object
+      required:
+      - codigo
+      - mensaje
+      title: DetalleError
+    ErrorRespuesta:
+      properties:
+        error:
+          $ref: '#/components/schemas/DetalleError'
+      type: object
+      required:
+      - error
+      title: ErrorRespuesta
+    EstadoReserva:
+      type: string
+      enum:
+      - PENDIENTE
+      - CONFIRMADA
+      - CANCELADA
+      - EXPIRADA
+      title: EstadoReserva
+    Reserva:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        producto:
+          type: string
+          title: Producto
+        ubicacion:
+          type: string
+          title: Ubicacion
+        cantidad:
+          type: integer
+          title: Cantidad
+        estado:
+          $ref: '#/components/schemas/EstadoReserva'
+        canal:
+          type: string
+          title: Canal
+          description: Canal que la creó (lo informa el API gateway).
+        creada_en:
+          type: string
+          format: date-time
+          title: Creada En
+        expira_en:
+          type: string
+          format: date-time
+          title: Expira En
+          description: Momento en que vence si sigue PENDIENTE.
+        actualizada_en:
+          type: string
+          format: date-time
+          title: Actualizada En
+      type: object
+      required:
+      - id
+      - producto
+      - ubicacion
+      - cantidad
+      - estado
+      - canal
+      - creada_en
+      - expira_en
+      - actualizada_en
+      title: Reserva
+    ReservaEntrada:
+      properties:
+        producto:
+          type: string
+          title: Producto
+          examples:
+          - CAN-000123
+        ubicacion:
+          type: string
+          title: Ubicacion
+          examples:
+          - TIENDA-CHAPINERO
+        cantidad:
+          type: integer
+          maximum: 10000.0
+          exclusiveMinimum: 0.0
+          title: Cantidad
+          examples:
+          - 2
+      type: object
+      required:
+      - producto
+      - ubicacion
+      - cantidad
+      title: ReservaEntrada
+    ResultadoBarrido:
+      properties:
+        expiradas:
+          type: integer
+          title: Expiradas
+          description: Reservas que pasaron de PENDIENTE a EXPIRADA.
+      type: object
+      required:
+      - expiradas
+      title: ResultadoBarrido

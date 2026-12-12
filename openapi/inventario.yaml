@@ -1,0 +1,273 @@
+openapi: 3.1.0
+info:
+  title: Servicio de Inventario
+  description: Saldos por producto y ubicación. Calcula `disponible = fisico - comprometido`.
+    El físico lo escriben los sistemas dueños mediante movimientos idempotentes; lo
+    comprometido solo lo escribe el servicio de Reservas.
+  version: 1.0.0
+paths:
+  /inventario/disponibilidad:
+    get:
+      summary: Consultar el saldo y el disponible de un producto en una ubicación
+      operationId: consultar_disponibilidad_inventario_disponibilidad_get
+      parameters:
+      - name: producto
+        in: query
+        required: true
+        schema:
+          type: string
+          examples:
+          - CAN-000123
+          title: Producto
+      - name: ubicacion
+        in: query
+        required: true
+        schema:
+          type: string
+          examples:
+          - TIENDA-CHAPINERO
+          title: Ubicacion
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Saldo'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+          description: Not Found
+        '422':
+          description: Datos inválidos o conflicto de idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+  /inventario/saldos:
+    get:
+      summary: Consultar el saldo de un producto en todas las ubicaciones
+      operationId: consultar_saldos_inventario_saldos_get
+      parameters:
+      - name: producto
+        in: query
+        required: true
+        schema:
+          type: string
+          examples:
+          - CAN-000123
+          title: Producto
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Saldo'
+                title: Response Consultar Saldos Inventario Saldos Get
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+          description: Not Found
+        '422':
+          description: Datos inválidos o conflicto de idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+  /inventario/movimientos:
+    post:
+      summary: Reportar un movimiento de stock físico (lo usan los sistemas dueños)
+      description: 'Idempotente por `id`: reenviar el mismo movimiento responde 200
+        y no cambia el saldo. Un `id` repetido con datos distintos responde 422.'
+      operationId: reportar_movimiento_inventario_movimientos_post
+      parameters:
+      - name: X-Canal
+        in: header
+        required: false
+        schema:
+          type: string
+          default: directo
+          title: X-Canal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MovimientoEntrada'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MovimientoRespuesta'
+        '200':
+          description: Movimiento ya aplicado antes (repetición idempotente).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+          description: Conflict
+        '422':
+          description: Datos inválidos o conflicto de idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+components:
+  schemas:
+    DetalleError:
+      properties:
+        codigo:
+          type: string
+          title: Codigo
+        mensaje:
+          type: string
+          title: Mensaje
+      type: object
+      required:
+      - codigo
+      - mensaje
+      title: DetalleError
+    ErrorRespuesta:
+      properties:
+        error:
+          $ref: '#/components/schemas/DetalleError'
+      type: object
+      required:
+      - error
+      title: ErrorRespuesta
+    Movimiento:
+      properties:
+        id:
+          type: string
+          title: Id
+        producto:
+          type: string
+          title: Producto
+        ubicacion:
+          type: string
+          title: Ubicacion
+        tipo:
+          $ref: '#/components/schemas/TipoMovimiento'
+        cantidad:
+          type: integer
+          title: Cantidad
+        origen:
+          type: string
+          title: Origen
+        creado_en:
+          type: string
+          format: date-time
+          title: Creado En
+      type: object
+      required:
+      - id
+      - producto
+      - ubicacion
+      - tipo
+      - cantidad
+      - origen
+      - creado_en
+      title: Movimiento
+    MovimientoEntrada:
+      properties:
+        id:
+          type: string
+          maxLength: 100
+          minLength: 8
+          title: Id
+          description: Identificador único del movimiento, definido por quien lo reporta.
+            Enviarlo dos veces no cambia el saldo.
+          examples:
+          - POS-CHAPINERO-20260101-000123
+        producto:
+          type: string
+          title: Producto
+        ubicacion:
+          type: string
+          title: Ubicacion
+        tipo:
+          $ref: '#/components/schemas/TipoMovimiento'
+        cantidad:
+          type: integer
+          maximum: 1000000.0
+          exclusiveMinimum: 0.0
+          title: Cantidad
+      type: object
+      required:
+      - id
+      - producto
+      - ubicacion
+      - tipo
+      - cantidad
+      title: MovimientoEntrada
+    MovimientoRespuesta:
+      properties:
+        movimiento:
+          $ref: '#/components/schemas/Movimiento'
+        saldo:
+          $ref: '#/components/schemas/Saldo'
+      type: object
+      required:
+      - movimiento
+      - saldo
+      title: MovimientoRespuesta
+    Saldo:
+      properties:
+        producto:
+          type: string
+          title: Producto
+          examples:
+          - CAN-000123
+        ubicacion:
+          type: string
+          title: Ubicacion
+          examples:
+          - TIENDA-CHAPINERO
+        fisico:
+          type: integer
+          title: Fisico
+          description: Existencia física; la escriben los sistemas dueños.
+        comprometido:
+          type: integer
+          title: Comprometido
+          description: Unidades apartadas; solo las escribe Reservas.
+        disponible:
+          type: integer
+          title: Disponible
+          description: 'fisico - comprometido. Nadie lo escribe: se calcula.'
+        alerta:
+          type: boolean
+          title: Alerta
+          description: 'true si el físico quedó por debajo de lo comprometido: se
+            bloquean nuevas reservas y se avisa; nunca se cancela nada automáticamente.'
+      type: object
+      required:
+      - producto
+      - ubicacion
+      - fisico
+      - comprometido
+      - disponible
+      - alerta
+      title: Saldo
+    TipoMovimiento:
+      type: string
+      enum:
+      - ENTRADA
+      - SALIDA
+      title: TipoMovimiento

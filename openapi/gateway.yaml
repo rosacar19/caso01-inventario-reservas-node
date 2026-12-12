@@ -1,0 +1,31 @@
+openapi: 3.1.0
+info:
+  title: API gateway (simulado)
+  description: Punto de entrada único de los canales hacia el SIR. Simulado para el
+    prototipo.
+  version: 1.0.0
+paths:
+  /health:
+    get:
+      tags:
+      - operación
+      summary: Health
+      operationId: health_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /gateway/identidad:
+    get:
+      tags:
+      - gateway
+      summary: Respuesta fija según el canal (API key)
+      operationId: identidad_gateway_identidad_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
