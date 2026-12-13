@@ -95,7 +95,36 @@ describe('Reservas (PostgreSQL real)', () => {
     const x = await s.api('POST', `/reservas/${id}/cancelar`);
     assert.equal(x.status, 409);
     assert.equal(x.cuerpo.error.codigo, 'TRANSICION_INVALIDA');
-    assert.equal((await s.disponible()).comprometido, 2);
+    const d = await s.disponible(); // confirmar consumió las 2 unidades, una sola vez
+    assert.deepEqual([d.fisico, d.comprometido, d.disponible], [3, 0, 3]);
+  });
+
+  it('confirmar consume una sola vez, también con confirmaciones simultáneas', async () => {
+    const id = (await s.reservar(4)).cuerpo.id;
+    const rs = await Promise.all(Array.from({ length: 5 }, () => s.api('POST', `/reservas/${id}/confirmar`)));
+    assert.ok(rs.every((r) => r.status === 200 && r.cuerpo.estado === 'CONFIRMADA'));
+    const d = await s.disponible();
+    assert.deepEqual([d.fisico, d.comprometido, d.disponible], [1, 0, 1]);
+    const h = (await s.api('GET', '/inventario/movimientos?producto=CAN-DEMO-01&ubicacion=TIENDA-CHAPINERO')).cuerpo;
+    const salidas = h.filter((m) => m.origen === 'reserva-confirmada');
+    assert.equal(salidas.length, 1); // una sola SALIDA en el historial
+    assert.deepEqual([salidas[0].tipo, salidas[0].cantidad, salidas[0].id], ['SALIDA', 4, `RES-${id}`]);
+  });
+
+  it('no se confirma si el POS ya vendió las unidades reservadas: 409 y sigue PENDIENTE', async () => {
+    const id = (await s.reservar(4)).cuerpo.id;
+    assert.equal((await s.movimiento('POS-CHAP-0000009', 'SALIDA', 3)).status, 201); // físico 5 -> 2
+    const r = await s.api('POST', `/reservas/${id}/confirmar`);
+    assert.equal(r.status, 409);
+    assert.equal(r.cuerpo.error.codigo, 'SIN_EXISTENCIA_FISICA');
+    assert.equal((await s.api('GET', `/reservas/${id}`)).cuerpo.estado, 'PENDIENTE'); // se deshizo la confirmación
+    assert.equal((await s.disponible()).comprometido, 4);
+  });
+
+  it('cada respuesta lleva X-Request-Id (el recibido o uno nuevo)', async () => {
+    const a = await s.api('GET', '/salud', { cabeceras: { 'X-Request-Id': 'traza-abc-123' } });
+    assert.equal(a.cabeceras.get('x-request-id'), 'traza-abc-123');
+    assert.ok((await s.api('GET', '/salud')).cabeceras.get('x-request-id'));
   });
 
   it('consultar una reserva (y 404 si no existe, 422 si el id no es UUID)', async () => {

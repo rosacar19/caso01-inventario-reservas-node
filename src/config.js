@@ -9,6 +9,7 @@ export function cargarConfig(sobrescribir = {}) {
     seedSql: e.SEED_SQL ?? 'db/seed.sql',
     poolMax: Number(e.POOL_MAX ?? 20),
     puerto: Number(e.PORT ?? 8000),
+    logPeticiones: (e.LOG_PETICIONES ?? 'true').toLowerCase() === 'true',
     ...sobrescribir,
   };
 }

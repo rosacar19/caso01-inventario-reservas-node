@@ -3,13 +3,16 @@
   "version": "1.0.0",
   "description": "Caso 01 - Inventario y reservas entre canales (prototipo local, Node.js)",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "servicios": "MODO_DEMO=true node src/servidor.js",
     "gateway": "node gateway/servidor.js",
     "bd:iniciar": "node scripts/iniciar-bd.js",
     "demo": "node scripts/demo.js",
-    "test": "node --test --test-concurrency=1"
+    "test": "node --test --test-concurrency=1",
+    "carga": "node scripts/carga.js"
   },
   "dependencies": {
     "express": "^4.21.2",

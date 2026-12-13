@@ -19,7 +19,7 @@ export async function iniciarServidor() {
 
   const reloj = new RelojFijo();
   const app = crearApp(cargarConfig({
-    databaseUrl: URL_BD, modoDemo: true, intervaloBarridoSegundos: 0, // el barrido se invoca a mano
+    databaseUrl: URL_BD, modoDemo: true, logPeticiones: false, intervaloBarridoSegundos: 0, // el barrido se invoca a mano
     seedSql: 'db/seed.sql',
   }), reloj);
   const srv = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); });

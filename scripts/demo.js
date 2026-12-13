@@ -5,6 +5,7 @@
 //   3. Repite la petición aceptada (misma Idempotency-Key).
 //   4. Cancela y comprueba el saldo disponible.
 //   5. Prueba de expiración SIN esperar 15 minutos (reloj de demostración).
+//   6. Extra: confirmar consume las unidades una sola vez y el historial lo muestra.
 // Variables: GATEWAY_URL (def. http://localhost:8080), SERVICIOS_URL (def. http://localhost:8000)
 import { randomUUID } from 'node:crypto';
 
@@ -104,7 +105,22 @@ async function main() {
   verificar(r.status === 409 && r.cuerpo.error.codigo === 'RESERVA_EXPIRADA',
     `confirmar una reserva expirada se rechaza (HTTP ${r.status} ${r.cuerpo.error.codigo})`);
 
-  titulo(6, 'Restablecer el reloj');
+  titulo(6, 'Extra: confirmar consume las unidades una sola vez, y el historial lo muestra');
+  await llamar(SERVICIOS, 'POST', '/admin/demo/reiniciar');
+  r = await reservar(2, `demo-confirma-${randomUUID().slice(0, 8)}`);
+  const aConfirmar = r.cuerpo;
+  r = await porGateway('POST', `/reservas/${aConfirmar.id}/confirmar`);
+  console.log(`    Confirmar → HTTP ${r.status}  estado ${r.cuerpo.estado}`);
+  s = await mostrarSaldo('tras confirmar');
+  verificar(s.fisico === 3 && s.comprometido === 0 && s.disponible === 3, 'se consumieron 2 unidades: físico = 3, comprometido = 0');
+  r = await porGateway('POST', `/reservas/${aConfirmar.id}/confirmar`);
+  s = await saldo();
+  verificar(r.status === 200 && s.fisico === 3, 'confirmar otra vez no consume de nuevo (físico sigue en 3)');
+  r = await llamar(SERVICIOS, 'GET', `/inventario/movimientos?producto=${PRODUCTO}&ubicacion=${UBICACION}`);
+  r.cuerpo.forEach((m) => console.log(`    historial: ${m.tipo.padEnd(7)} ${m.cantidad}  origen=${m.origen}  id=${m.id.slice(0, 24)}`));
+  verificar(r.cuerpo.filter((m) => m.origen === 'reserva-confirmada').length === 1, 'el historial tiene una sola SALIDA por la reserva confirmada');
+
+  titulo(7, 'Restablecer datos y reloj');
   await llamar(SERVICIOS, 'POST', '/admin/demo/reiniciar');
   console.log('    Datos y reloj restablecidos.');
 

@@ -15,6 +15,7 @@ const obtener = async (c, id) => (await c.query('SELECT * FROM reserva WHERE id 
 // Crea una reserva. Devuelve { reserva, creada }.
 //  * Idempotente por `clave` (cabecera Idempotency-Key): repetir la petición devuelve la misma
 //    reserva y NO aparta unidades otra vez (creada=false).
+//  * Confirmar CONSUME las unidades (baja físico y comprometido, con una SALIDA en el historial).
 //  * Sin disponible suficiente lanza 409 y la transacción se deshace completa (no queda ni la
 //    reserva ni unidades apartadas).
 export async function crear(c, { clave, producto, ubicacion, cantidad, canal, ahora, ttlMs }) {
@@ -60,7 +61,14 @@ export async function confirmar(c, id, ahora) {
      WHERE id = $2 AND estado = 'PENDIENTE' AND expira_en > $1 RETURNING *`,
     [ahora, id],
   );
-  if (r.rowCount === 1) return { reserva: r.rows[0] };
+  if (r.rowCount === 1) {
+    const f = r.rows[0];
+    // Confirmar consume las unidades una sola vez (el UPDATE condicional solo pasa una vez).
+    await inventario.consumir(c, {
+      producto: f.producto, ubicacion: f.ubicacion, cantidad: f.cantidad, ahora, movimientoId: `RES-${f.id}`,
+    });
+    return { reserva: f };
+  }
 
   const actual = await obtener(c, id);
   if (!actual) return { error: new ErrorNegocio(404, 'RESERVA_NO_ENCONTRADA', 'La reserva no existe.') };

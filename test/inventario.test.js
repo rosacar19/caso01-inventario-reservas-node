@@ -63,4 +63,32 @@ describe('Inventario (PostgreSQL real)', () => {
     assert.equal((await s.movimiento('WMS-0000004', 'ENTRADA', 0)).status, 422);
     assert.equal((await s.movimiento('WMS-0000005', 'AJUSTE', 1)).status, 422);
   });
+
+  it('historial: incluye la carga inicial y los movimientos, del más reciente al más antiguo', async () => {
+    await s.movimiento('POS-CHAP-0000010', 'ENTRADA', 2);
+    await s.movimiento('POS-CHAP-0000011', 'SALIDA', 1);
+    const r = await s.api('GET', '/inventario/movimientos?producto=CAN-DEMO-01&ubicacion=TIENDA-CHAPINERO');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.cuerpo.map((m) => m.id), ['POS-CHAP-0000011', 'POS-CHAP-0000010', 'SEED-CAN-DEMO-01-TIENDA-CHAPINERO']);
+    assert.deepEqual(r.cuerpo.map((m) => [m.tipo, m.cantidad]), [['SALIDA', 1], ['ENTRADA', 2], ['ENTRADA', 5]]);
+    assert.equal(r.cuerpo[2].origen, 'carga-inicial');
+  });
+
+  it('historial: filtra por ubicación, respeta el límite y valida', async () => {
+    const todas = await s.api('GET', '/inventario/movimientos?producto=CAN-000123');
+    assert.ok(todas.cuerpo.length >= 3 && new Set(todas.cuerpo.map((m) => m.ubicacion)).size >= 3);
+    const una = await s.api('GET', '/inventario/movimientos?producto=CAN-000123&ubicacion=CEDI-BOGOTA');
+    assert.ok(una.cuerpo.every((m) => m.ubicacion === 'CEDI-BOGOTA'));
+    assert.equal((await s.api('GET', '/inventario/movimientos?producto=CAN-000123&limite=1')).cuerpo.length, 1);
+    assert.equal((await s.api('GET', '/inventario/movimientos?producto=CAN-000123&limite=0')).status, 422);
+    assert.equal((await s.api('GET', '/inventario/movimientos?producto=CAN-000123&limite=500')).status, 422);
+    assert.equal((await s.api('GET', '/inventario/movimientos')).status, 422);
+    assert.equal((await s.api('GET', '/inventario/movimientos?producto=NO-EXISTE')).status, 404);
+  });
+
+  it('los movimientos rechazados no aparecen en el historial', async () => {
+    await s.movimiento('POS-CHAP-0000012', 'SALIDA', 99);
+    const h = (await s.api('GET', '/inventario/movimientos?producto=CAN-DEMO-01&ubicacion=TIENDA-CHAPINERO')).cuerpo;
+    assert.ok(!h.some((m) => m.id === 'POS-CHAP-0000012'));
+  });
 });

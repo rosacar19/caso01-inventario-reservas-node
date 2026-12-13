@@ -20,6 +20,15 @@ export function rutasInventario(ctx) {
     res.json(await ctx.db.transaccion((c) => servicio.saldosDeProducto(c, producto)));
   }));
 
+  // GET /inventario/movimientos?producto&ubicacion&limite  (historial)
+  r.get('/movimientos', asincrono(async (req, res) => {
+    const producto = texto(req.query.producto, 'producto');
+    const ubicacion = req.query.ubicacion === undefined ? undefined : texto(req.query.ubicacion, 'ubicacion');
+    const limite = req.query.limite === undefined ? 50 : Number(req.query.limite);
+    if (!Number.isInteger(limite) || limite < 1 || limite > 200) throw validacion('limite debe ser un entero entre 1 y 200.');
+    res.json(await ctx.db.transaccion((c) => servicio.historial(c, { producto, ubicacion, limite })));
+  }));
+
   // POST /inventario/movimientos  (idempotente por id)
   r.post('/movimientos', asincrono(async (req, res) => {
     const b = req.body ?? {};

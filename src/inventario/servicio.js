@@ -89,6 +89,19 @@ export async function registrarMovimiento(c, { id, producto, ubicacion, tipo, ca
   return { movimiento: ins.rows[0], saldo: await obtenerSaldo(c, producto, ubicacion), creado: true };
 }
 
+// Historial de movimientos, del más reciente al más antiguo (ubicación opcional).
+export async function historial(c, { producto, ubicacion, limite }) {
+  if ((await c.query('SELECT 1 FROM producto WHERE codigo = $1', [producto])).rowCount === 0)
+    throw new ErrorNegocio(404, 'PRODUCTO_NO_ENCONTRADO', `El producto ${producto} no existe.`);
+  const { rows } = await c.query(
+    `SELECT id, producto, ubicacion, tipo, cantidad, origen, creado_en FROM movimiento
+     WHERE producto = $1 AND ($2::text IS NULL OR ubicacion = $2)
+     ORDER BY seq DESC LIMIT $3`,
+    [producto, ubicacion ?? null, limite],
+  );
+  return rows;
+}
+
 // --- Solo para el servicio de Reservas (dueño de lo comprometido) -----------------
 
 // Aparta unidades con UNA sola sentencia condicional. La condición se evalúa en el mismo
@@ -110,5 +123,25 @@ export async function liberar(c, producto, ubicacion, cantidad, ahora) {
     `UPDATE saldo SET comprometido = comprometido - $1, actualizado_en = $2
      WHERE producto = $3 AND ubicacion = $4`,
     [cantidad, ahora, producto, ubicacion],
+  );
+}
+
+// Una reserva CONFIRMADA consume sus unidades UNA sola vez: baja el físico y el comprometido
+// en la misma cantidad (el disponible no cambia) y deja una SALIDA en el historial cuyo id es
+// el de la reserva. Si el físico ya no alcanza (p. ej. el POS vendió unidades reservadas) lanza
+// 409 y la transacción deshace la confirmación: nunca se confirma una reserva sin unidades.
+export async function consumir(c, { producto, ubicacion, cantidad, ahora, movimientoId }) {
+  const r = await c.query(
+    `UPDATE saldo SET fisico = fisico - $1, comprometido = comprometido - $1, actualizado_en = $2
+     WHERE producto = $3 AND ubicacion = $4 AND fisico >= $1 AND comprometido >= $1 RETURNING 1`,
+    [cantidad, ahora, producto, ubicacion],
+  );
+  if (r.rowCount === 0) {
+    throw new ErrorNegocio(409, 'SIN_EXISTENCIA_FISICA', 'Ya no hay existencia física suficiente para confirmar la reserva.');
+  }
+  await c.query(
+    `INSERT INTO movimiento (id, producto, ubicacion, tipo, cantidad, origen, creado_en)
+     VALUES ($1,$2,$3,'SALIDA',$4,'reserva-confirmada',$5) ON CONFLICT (id) DO NOTHING`,
+    [movimientoId, producto, ubicacion, cantidad, ahora],
   );
 }

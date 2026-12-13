@@ -17,7 +17,7 @@ const RESERVAS = [
   ['POST', `/reservas/${UUID}/confirmar`],
   ['POST', `/reservas/${UUID}/cancelar`],
 ];
-const MOVIMIENTOS = [['POST', '/inventario/movimientos']];
+const MOVIMIENTOS = [['POST', '/inventario/movimientos'], ['GET', '/inventario/movimientos']];
 
 const definir = (id, nombre, apiKey, limitePorMinuto, permisos) => ({
   id, nombre, apiKey, limitePorMinuto,

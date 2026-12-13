@@ -46,6 +46,15 @@ describe('API gateway simulado', () => {
     g.cerrar();
   });
 
+  it('el historial de movimientos lo ven POS y WMS, no el SaaS', async () => {
+    const g = await montar();
+    const ruta = '/inventario/movimientos?producto=CAN-000123';
+    assert.equal((await g.llamar('GET', ruta, { llave: 'demo-saas-key' })).status, 403);
+    assert.equal((await g.llamar('GET', ruta, { llave: 'demo-pos-key' })).status, 201); // respuesta del SIR simulado
+    assert.equal((await g.llamar('GET', ruta, { llave: 'demo-wms-key' })).status, 201);
+    g.cerrar();
+  });
+
   it('WMS no puede reservar: 403', async () => {
     const g = await montar();
     assert.equal((await g.llamar('POST', '/reservas', { llave: 'demo-wms-key', cuerpo: {} })).status, 403);

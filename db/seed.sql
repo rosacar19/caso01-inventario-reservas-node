@@ -28,3 +28,9 @@ INSERT INTO saldo (producto, ubicacion, fisico, comprometido) VALUES
     ('CAN-000789', 'CEDI-BOGOTA',     500, 0),
     -- Producto de la demostración mínima: parte de cinco unidades.
     ('CAN-DEMO-01', 'TIENDA-CHAPINERO', 5, 0);
+
+-- Las existencias iniciales también quedan en el historial de movimientos (una ENTRADA por saldo).
+INSERT INTO movimiento (id, producto, ubicacion, tipo, cantidad, origen, creado_en)
+SELECT 'SEED-' || producto || '-' || ubicacion, producto, ubicacion, 'ENTRADA', fisico, 'carga-inicial', now()
+FROM saldo
+WHERE fisico > 0;

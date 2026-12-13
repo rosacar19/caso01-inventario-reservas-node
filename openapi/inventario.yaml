@@ -82,6 +82,58 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorRespuesta'
   /inventario/movimientos:
+    get:
+      summary: Recuperar el historial de movimientos de un producto (del más reciente
+        al más antiguo)
+      description: Incluye la carga inicial (origen `carga-inicial`), los movimientos
+        reportados por los sistemas dueños y las salidas generadas al confirmar una
+        reserva (origen `reserva-confirmada`, id `RES-<id de la reserva>`).
+      operationId: historial_movimientos
+      parameters:
+      - name: producto
+        in: query
+        required: true
+        schema:
+          type: string
+          examples:
+          - CAN-000123
+      - name: ubicacion
+        in: query
+        required: false
+        schema:
+          type: string
+          examples:
+          - TIENDA-CHAPINERO
+        description: Si se omite, devuelve todas las ubicaciones.
+      - name: limite
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      responses:
+        '200':
+          description: Lista de movimientos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Movimiento'
+        '404':
+          description: El producto no existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
+        '422':
+          description: Parámetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorRespuesta'
     post:
       summary: Reportar un movimiento de stock físico (lo usan los sistemas dueños)
       description: 'Idempotente por `id`: reenviar el mismo movimiento responde 200

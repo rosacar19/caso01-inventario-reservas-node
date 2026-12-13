@@ -108,7 +108,7 @@ paths:
                 $ref: '#/components/schemas/ErrorRespuesta'
   /reservas/{reserva_id}/confirmar:
     post:
-      summary: Confirmar una reserva (solo si sigue PENDIENTE y no ha vencido)
+      summary: 'Confirmar una reserva: consume sus unidades una sola vez'
       operationId: confirmar_reserva_reservas__reserva_id__confirmar_post
       parameters:
       - name: reserva_id
@@ -143,6 +143,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorRespuesta'
+      description: 'Solo si sigue PENDIENTE y no ha vencido. Al confirmar baja el
+        físico y el comprometido en la cantidad reservada (el disponible no cambia)
+        y registra una SALIDA en el historial (origen `reserva-confirmada`). Confirmar
+        otra vez responde 200 sin consumir de nuevo. Errores 409: `RESERVA_EXPIRADA`
+        (venció; se libera), `TRANSICION_INVALIDA` (cancelada) y `SIN_EXISTENCIA_FISICA`
+        (el físico ya no alcanza, p. ej. el POS vendió las unidades; la reserva sigue
+        PENDIENTE).'
   /reservas/{reserva_id}/cancelar:
     post:
       summary: Cancelar una reserva PENDIENTE y liberar las unidades

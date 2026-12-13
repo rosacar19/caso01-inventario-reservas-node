@@ -53,5 +53,7 @@ CREATE TABLE movimiento (
     tipo        TEXT        NOT NULL CHECK (tipo IN ('ENTRADA', 'SALIDA')),
     cantidad    INTEGER     NOT NULL CHECK (cantidad > 0),
     origen      TEXT        NOT NULL,
-    creado_en   TIMESTAMPTZ NOT NULL
+    creado_en   TIMESTAMPTZ NOT NULL,
+    seq         BIGSERIAL   NOT NULL   -- orden de registro: el historial no depende de relojes
 );
+CREATE INDEX movimiento_historial_idx ON movimiento (producto, ubicacion, seq DESC);
